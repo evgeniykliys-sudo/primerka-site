@@ -79,10 +79,16 @@ if (cmp) {
       };
       anim = requestAnimationFrame(step);
     };
-    const io = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) { io.disconnect(); setTimeout(play, 500); }
-    }, { threshold: 0.6 });
-    io.observe(cmp);
+    /* Пока посетитель сам не трогал шторку, она время от времени снова показывает «до и после». */
+    let seen = false, inView = false, touched = false;
+    ['pointerdown', 'keydown'].forEach((ev) => cmp.addEventListener(ev, () => { touched = true; }));
+    new IntersectionObserver((entries) => {
+      inView = entries[0].isIntersecting;
+      if (inView && !seen) { seen = true; setTimeout(play, 500); }
+    }, { threshold: 0.6 }).observe(cmp);
+    setInterval(() => {
+      if (inView && !touched && !anim && !document.hidden) play();
+    }, 7000);
   }
 }
 
@@ -152,3 +158,101 @@ document.querySelectorAll('form[data-demo]').forEach((form) => {
         : 'Открываю Telegram\u00a0— отправьте сообщение.' + alt;
   });
 });
+
+/* ---------- Движение, которое оживляет страницу ---------- */
+const motionOK = !reduceMotion && 'IntersectionObserver' in window;
+
+/* Поле формы само показывает, что можно вставить: печатает примеры и стирает их. */
+if (motionOK) {
+  const examples = ['mysite.ru', 'Стоматология у дома', 'Автосервис на Северной', 'Кофейня у метро'];
+  document.querySelectorAll('form[data-demo] input[name="site"]').forEach((input) => {
+    const base = input.placeholder;
+    let timer = 0, visible = false, ex = 0;
+    const idle = () => !visible || document.activeElement === input || input.value;
+    const stopTyping = () => { clearTimeout(timer); timer = 0; input.placeholder = base; };
+    const typeWord = (word, i) => {
+      if (idle()) return stopTyping();
+      input.placeholder = word.slice(0, i) + '|';
+      if (i < word.length) { timer = setTimeout(() => typeWord(word, i + 1), 75); return; }
+      let blinks = 0;
+      const hold = () => {
+        if (idle()) return stopTyping();
+        input.placeholder = word + (blinks % 2 ? '' : '|');
+        if (++blinks < 5) { timer = setTimeout(hold, 420); return; }
+        eraseWord(word, word.length);
+      };
+      timer = setTimeout(hold, 420);
+    };
+    const eraseWord = (word, i) => {
+      if (idle()) return stopTyping();
+      input.placeholder = word.slice(0, i) + '|';
+      if (i > 0) { timer = setTimeout(() => eraseWord(word, i - 1), 32); return; }
+      ex = (ex + 1) % examples.length;
+      timer = setTimeout(() => typeWord(examples[ex], 1), 380);
+    };
+    const run = () => { if (!timer && !idle()) timer = setTimeout(() => typeWord(examples[ex], 1), 1600); };
+    new IntersectionObserver((en) => { visible = en[0].isIntersecting; visible ? run() : stopTyping(); }).observe(input);
+    input.addEventListener('focus', stopTyping);
+    input.addEventListener('blur', run);
+  });
+}
+
+/* Переписка в «Как проходит» идёт как настоящий чат: «печатает…», потом сообщения по одному. */
+if (motionOK) {
+  const box = document.querySelector('.chat-box');
+  if (box) {
+    const items = [...box.querySelectorAll('.msg-in, .msg-pics, .msg-out')];
+    const status = box.querySelector('.chat-who span');
+    const statusText = status.textContent;
+    const dots = document.createElement('p');
+    dots.className = 'msg-typing';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.innerHTML = '<i></i><i></i><i></i>';
+    box.appendChild(dots);
+    box.classList.add('is-script');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const play = async () => {
+      for (const el of items) {
+        const mine = el.classList.contains('msg-out');
+        if (mine) {
+          await wait(900);
+        } else {
+          status.textContent = 'печатает…';
+          dots.style.top = el.offsetTop + 'px';
+          dots.classList.add('on');
+          await wait(el.classList.contains('msg-pics') ? 700 : 1000);
+          dots.classList.remove('on');
+          status.textContent = statusText;
+        }
+        el.classList.add('is-shown');
+        await wait(260);
+      }
+    };
+    const io = new IntersectionObserver((en) => {
+      if (en[0].isIntersecting) { io.disconnect(); play(); }
+    }, { threshold: 0.45 });
+    io.observe(box);
+  }
+}
+
+/* Светлые панели ложатся в ленту, как листы бумаги на стол. */
+if (motionOK) {
+  const sheets = [...document.querySelectorAll('.panel')].filter((el) => el.getBoundingClientRect().top > window.innerHeight);
+  sheets.forEach((el) => el.classList.add('will-settle'));
+  const io = new IntersectionObserver((en) => {
+    en.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('is-settled'); io.unobserve(e.target); } });
+  }, { threshold: 0.12 });
+  sheets.forEach((el) => io.observe(el));
+}
+
+/* Буквы большого слова в подвале подпрыгивают под курсором. */
+if (!reduceMotion) {
+  const big = document.querySelector('.word-ftr');
+  if (big) {
+    big.innerHTML = [...big.textContent].map((ch) => '<span>' + ch + '</span>').join('');
+    big.querySelectorAll('span').forEach((s) => {
+      s.addEventListener('pointerenter', () => { s.classList.remove('hop'); void s.offsetWidth; s.classList.add('hop'); });
+      s.addEventListener('animationend', () => s.classList.remove('hop'));
+    });
+  }
+}

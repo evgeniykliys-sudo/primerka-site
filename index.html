@@ -42,7 +42,11 @@
 <main id="main">
 
 <section class="hero" id="top" aria-labelledby="hero-h">
-  <p class="word word-hero" aria-hidden="true">ПРИМЕРКА</p>
+  <div class="word-stage" aria-hidden="true">
+    <canvas class="tape tape-back"></canvas>
+    <p class="word word-hero">ПРИМЕРКА</p>
+    <canvas class="tape tape-front"></canvas>
+  </div>
   <div class="hero-grid">
     <div class="hero-copy">
       <h1 id="hero-h">Сначала демо, <span class="ghost">потом оплата</span></h1>
@@ -246,5 +250,6 @@
 </footer>
 
 <script src="js/main.js" defer></script>
+<script src="js/tape.js" defer></script>
 </body>
 </html>
