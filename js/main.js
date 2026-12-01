@@ -256,3 +256,122 @@ if (!reduceMotion) {
     });
   }
 }
+
+/* ---------- Живые блоки ---------- */
+const below = (el) => el.getBoundingClientRect().top > window.innerHeight * 0.85;
+const hoverOK = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/* «Как проходит»: линия прогресса растёт с прокруткой, номера шагов загораются по очереди. */
+if (motionOK) {
+  const list = document.querySelector('.step-list');
+  if (list) {
+    const items = [...list.children];
+    let r0 = 0, rh = 0, centers = [];
+    const measureSteps = () => {
+      centers = items.map((li) => li.offsetTop + parseFloat(getComputedStyle(li, '::before').top) + 17);
+      r0 = centers[0]; rh = centers[centers.length - 1] - centers[0];
+      list.style.setProperty('--r0', r0 + 'px');
+      list.style.setProperty('--rh', rh + 'px');
+    };
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const top = list.getBoundingClientRect().top;
+      const line = window.innerHeight * 0.6; // «читающая» линия экрана
+      const p = Math.max(0, Math.min(1, (line - top - r0) / (rh || 1)));
+      list.style.setProperty('--p', p.toFixed(3));
+      items.forEach((li, i) => li.classList.toggle('is-on', top + centers[i] <= line + 2));
+    };
+    list.classList.add('is-live');
+    measureSteps(); update();
+    window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    window.addEventListener('resize', () => { measureSteps(); update(); });
+  }
+}
+
+/* «Работы»: скриншоты наклоняются за курсором, телефон отделяется от ноутбука и плывёт при прокрутке. */
+if (motionOK) {
+  const shots = [...document.querySelectorAll('.work-shots')];
+  if (hoverOK) {
+    shots.forEach((el) => {
+      el.addEventListener('pointermove', (e) => {
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+        el.classList.add('is-tilting');
+        el.style.setProperty('--ry', (x * 8).toFixed(2) + 'deg');
+        el.style.setProperty('--rx', (-y * 6).toFixed(2) + 'deg');
+        el.style.setProperty('--mx', (x * 22).toFixed(1) + 'px');
+        el.style.setProperty('--my', (y * 16).toFixed(1) + 'px');
+      });
+      el.addEventListener('pointerleave', () => {
+        el.classList.remove('is-tilting');
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+        el.style.setProperty('--mx', '0px');
+        el.style.setProperty('--my', '0px');
+      });
+    });
+  }
+  let busy = false;
+  const drift = () => {
+    busy = false;
+    shots.forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) return;
+      const k = (r.top + r.height / 2 - window.innerHeight / 2) / window.innerHeight;
+      el.style.setProperty('--py', (k * -40).toFixed(1) + 'px');
+    });
+  };
+  window.addEventListener('scroll', () => { if (!busy) { busy = true; requestAnimationFrame(drift); } }, { passive: true });
+  drift();
+}
+
+/* Цифры в условиях и в первом экране досчитывают до своего значения. */
+if (motionOK) {
+  const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  document.querySelectorAll('[data-count]').forEach((el) => {
+    const m = el.textContent.match(/\d[\d  ]*\d|\d/);
+    if (!m) return;
+    const target = parseInt(m[0].replace(/\D/g, ''), 10);
+    const before = el.textContent.slice(0, m.index), after = el.textContent.slice(m.index + m[0].length);
+    const run = () => {
+      const t0 = performance.now(), dur = target > 100 ? 1100 : 800;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / dur);
+        el.textContent = before + fmt(Math.round(target * (1 - Math.pow(1 - k, 3)))) + after;
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver((en) => { if (en[0].isIntersecting) { io.disconnect(); run(); } }, { threshold: 0.8 });
+    io.observe(el);
+  });
+}
+
+/* «Студиям»: галочки рисуются по одной. Финал: под заголовком разматывается лента. */
+if (motionOK) {
+  const once = (el, pre, done, th, trigger = el) => {
+    if (!el || !below(el)) return;
+    el.classList.add(pre);
+    const io = new IntersectionObserver((en) => {
+      if (en[0].isIntersecting) { io.disconnect(); el.classList.add(done); }
+    }, { threshold: th });
+    io.observe(trigger);
+  };
+  once(document.querySelector('.check'), 'will-tick', 'is-ticked', 0.5);
+  // у свёрнутой ленты clip-path оставляет ноль видимой площади, поэтому следим за заголовком над ней
+  once(document.querySelector('.tape-strip'), 'will-unroll', 'is-unrolled', 0.6, document.querySelector('#final-h'));
+}
+
+/* Оранжевые кнопки слегка тянутся за курсором. */
+if (motionOK && hoverOK) {
+  document.querySelectorAll('.btn').forEach((b) => {
+    b.addEventListener('pointermove', (e) => {
+      const r = b.getBoundingClientRect();
+      const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+      b.classList.add('is-pulled');
+      b.style.transform = 'translate(' + (x * 0.12).toFixed(1) + 'px, ' + (y * 0.25).toFixed(1) + 'px)';
+    });
+    b.addEventListener('pointerleave', () => { b.classList.remove('is-pulled'); b.style.transform = ''; });
+  });
+}
