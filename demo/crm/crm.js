@@ -4,6 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const plural = (n, one, few, many) => { const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many; };
   const rub = (n) => Math.round(n).toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ₽';
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (window.self !== window.top) document.body.classList.add('is-embed');
@@ -131,8 +132,9 @@
   function render(focus) {
     const [t, fn] = ROUTES[route];
     title.textContent = t;
-    document.title = t + ' — демо CRM сервисного центра';
+    document.title = t + ' — демо CRM сервисного центра';
     $$('.nav a').forEach((a) => a.classList.toggle('on', a.dataset.route === route));
+    view.classList.toggle('is-journal', route === 'journal');
     view.innerHTML = '';
     fn();
     badges();
@@ -174,7 +176,7 @@
         <button class="btn" data-day="0">Сегодня</button>
         <button class="icon-btn" data-day="1" aria-label="Следующий день"><svg><use href="#c-right"/></svg></button>
         <span class="day-label">${esc(dayName(dayOff, true))}</span>
-        <span class="muted num">${list.length} заявок · ${rub(sum)}</span>
+        <span class="muted num">${list.length} ${plural(list.length, 'заявка', 'заявки', 'заявок')} · ${rub(sum)}</span>
         <span class="grow"></span>
         <button class="btn primary" data-new><svg><use href="#c-plus"/></svg>Заявка</button>
       </div>
@@ -209,7 +211,7 @@
     });
     cal.addEventListener('click', (e) => { const a = e.target.closest('[data-order]'); if (a) openOrder(+a.dataset.order); });
     // на текущий день прокручиваем к текущему часу
-    if (dayOff === 0) { const y = Math.max(0, (nh - from - 1.5) * H); requestAnimationFrame(() => { view.scrollTop = y; }); }
+    if (dayOff === 0) { const y = Math.max(0, (nh - from - 1.5) * H); requestAnimationFrame(() => { cal.scrollTop = y; }); }
   }
 
   function openOrder(id) {
