@@ -3,7 +3,7 @@
    По номеру Telegram не подставляет текст, поэтому форма копирует его в буфер.
    whatsapp: номер только цифрами, с 7 в начале. */
 const CONTACT = {
-  telegram: '+79581463451',
+  telegram: 'primerka_sites',
   whatsapp: '79833084035',
   email: 'hello@evgeniykliys.online',
 };
