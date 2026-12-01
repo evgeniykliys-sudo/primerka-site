@@ -281,9 +281,26 @@ if (motionOK) {
       const p = Math.max(0, Math.min(1, (line - top - r0) / (rh || 1)));
       list.style.setProperty('--p', p.toFixed(3));
       items.forEach((li, i) => li.classList.toggle('is-on', top + centers[i] <= line + 2));
+      // шаги выпадают сверху по очереди, когда до них докрутили; уже упавшие остаются на месте
+      if (dropping) {
+        let k = 0;
+        items.forEach((li, i) => {
+          if (!li.classList.contains('is-dropped') && top + centers[i] <= window.innerHeight * 0.88) {
+            li.style.transitionDelay = (k++ * 120) + 'ms';
+            li.classList.add('is-dropped');
+          }
+        });
+      }
     };
+    const dropping = below(list);
+    if (dropping) list.classList.add('will-drop');
     list.classList.add('is-live');
     measureSteps(); update();
+    /* раскрытый шаг сдвигает соседей — пересчитываем линию сразу и после анимации раскрытия */
+    items.forEach((li) => li.querySelector('details')?.addEventListener('toggle', () => {
+      measureSteps(); update();
+      setTimeout(() => { measureSteps(); update(); }, 560);
+    }));
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
     window.addEventListener('resize', () => { measureSteps(); update(); });
   }
@@ -375,3 +392,59 @@ if (motionOK && hoverOK) {
     b.addEventListener('pointerleave', () => { b.classList.remove('is-pulled'); b.style.transform = ''; });
   });
 }
+
+/* Финальная форма: собирает сообщение и открывает выбранный мессенджер или почту. Сервера нет. */
+document.querySelectorAll('form[data-brief]').forEach((form) => {
+  const site = form.querySelector('[name="site"]');
+  const name = form.querySelector('[name="name"]');
+  const task = form.querySelector('[name="task"]');
+  const consent = form.querySelector('[name="consent"]');
+  const note = form.querySelector('.form-note');
+  const noteDefault = note.innerHTML;
+  const reset = () => {
+    form.classList.remove('is-err', 'is-err-c', 'is-ok');
+    form.querySelectorAll('.b-field.err').forEach((f) => f.classList.remove('err'));
+    site.removeAttribute('aria-invalid');
+    consent.removeAttribute('aria-invalid');
+    note.innerHTML = noteDefault;
+  };
+  form.addEventListener('input', () => {
+    if (form.classList.contains('is-err') || form.classList.contains('is-err-c')) reset();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = site.value.trim();
+    if (!v) {
+      form.classList.add('is-err');
+      site.closest('.b-field').classList.add('err');
+      site.setAttribute('aria-invalid', 'true');
+      note.textContent = 'Укажите сайт или название компании — так я пойму, что примерять.';
+      site.focus();
+      return;
+    }
+    if (!consent.checked) {
+      form.classList.add('is-err-c');
+      consent.setAttribute('aria-invalid', 'true');
+      note.textContent = 'Отметьте согласие на обработку данных — без него я не могу принять заявку.';
+      consent.focus();
+      return;
+    }
+    const who = name.value.trim();
+    const lines = ['Здравствуйте!' + (who ? ' Меня зовут ' + who + '.' : '') + ' Хочу примерку сайта.', 'Мой сайт или компания: ' + v];
+    if (task.value.trim()) lines.push('Задача: ' + task.value.trim());
+    const text = lines.join('\n');
+    const way = form.querySelector('[name="way"]:checked').value;
+    const url = way === 'wa' ? waUrl(text) : way === 'tg' && CONTACT.telegram ? tgUrl(text) : mailUrl('Примерка сайта', text);
+    if (way === 'tg' && tgByPhone && navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+    if (way === 'mail') {
+      window.location.href = url;
+    } else {
+      const w = window.open(url, '_blank');
+      if (w) w.opener = null; else window.location.href = url;
+    }
+    form.classList.add('is-ok');
+    note.textContent = way === 'mail'
+      ? 'Открываю почту — письмо уже заполнено, осталось отправить.'
+      : 'Открываю ' + (way === 'wa' ? 'WhatsApp' : 'Telegram') + ' — сообщение уже набрано, осталось отправить.';
+  });
+});
